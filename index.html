@@ -1,0 +1,774 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Шашки 3D</title>
+<!-- ===== PWA: манифест, иконки, заставки ===== -->
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1c232e">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Шашки 3D">
+<link rel="icon" href="icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="apple-touch-startup-image" media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3)" href="splash/splash-1290x2796.png">
+<link rel="apple-touch-startup-image" media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3)" href="splash/splash-1179x2556.png">
+<link rel="apple-touch-startup-image" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3)" href="splash/splash-1170x2532.png">
+<style>
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+  body{font-family:'Segoe UI',system-ui,sans-serif;min-height:100vh;color:#eee;
+       display:flex;flex-direction:column;align-items:center;user-select:none;transition:background .5s}
+  body.bg-space{background:radial-gradient(circle at 50% 15%,#3a4a5c,#1c232e 70%)}
+  body.bg-wood{background:radial-gradient(circle at 50% 15%,#7a5a3a,#332314 75%)}
+  body.bg-emerald{background:radial-gradient(circle at 50% 15%,#2a6a4a,#103324 75%)}
+  body.bg-night{background:radial-gradient(circle at 50% 15%,#1a1f3a,#05060f 75%)}
+  body.bg-sunset{background:radial-gradient(circle at 50% 15%,#7a4a5c,#28182c 75%)}
+  /* ===== Панель управления ===== */
+  #panel{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:center;padding:12px;width:100%;max-width:760px}
+  .score{background:#ffffff14;padding:6px 14px;border-radius:10px;font-size:14px}
+  button{background:#2f7d5c;border:none;color:#fff;padding:8px 14px;border-radius:8px;cursor:pointer;font-size:14px;transition:.2s}
+  button:hover{filter:brightness(1.15)}
+  button:disabled{opacity:.4;cursor:default}
+  select{padding:7px;border-radius:8px;border:none;background:#ffffff14;color:#eee}
+  #msg{font-size:15px;min-width:160px;text-align:center;font-weight:600}
+  /* ===== 3D-сцена ===== */
+  #scene{perspective:1400px;width:min(92vmin,560px);height:min(92vmin,560px);
+         display:flex;align-items:center;justify-content:center;touch-action:none;cursor:grab}
+  #scene:active{cursor:grabbing}
+  #boardWrap{width:86%;height:86%;position:relative;transform-style:preserve-3d;border-radius:12px;
+             box-shadow:0 30px 60px #0009, inset 0 0 0 10px #6b4a2b, inset 0 0 0 12px #8a6238}
+  #boardWrap.bs-walnut{box-shadow:0 30px 60px #0009, inset 0 0 0 10px #3a2a1a, inset 0 0 0 12px #57402a}
+  #boardWrap.bs-marble{box-shadow:0 30px 60px #0009, inset 0 0 0 10px #37424e, inset 0 0 0 12px #55636f}
+  #boardWrap.bs-emerald{box-shadow:0 30px 60px #0009, inset 0 0 0 10px #14503a, inset 0 0 0 12px #1f6e52}
+  #boardWrap.bs-graphite{box-shadow:0 30px 60px #0009, inset 0 0 0 10px #1d2129, inset 0 0 0 12px #333a46}
+  #board{position:absolute;inset:12px;transform-style:preserve-3d;display:grid;
+         grid-template:repeat(8,1fr)/repeat(8,1fr)}
+  .sq{position:relative}
+  .sq.dark{background:linear-gradient(135deg,#7a5230,#5c3a1e);box-shadow:inset 0 0 8px #0006}
+  .sq.light{background:linear-gradient(135deg,#e8cfa2,#d9bc8a)}
+  .bs-walnut .sq.dark{background:linear-gradient(135deg,#4a3222,#2e1d12)}
+  .bs-walnut .sq.light{background:linear-gradient(135deg,#c8a878,#b08d5c)}
+  .bs-marble .sq.dark{background:linear-gradient(135deg,#5a6a7a,#46525f)}
+  .bs-marble .sq.light{background:linear-gradient(135deg,#eef2f5,#d5dde4)}
+  .bs-emerald .sq.dark{background:linear-gradient(135deg,#1e6b4f,#14503a)}
+  .bs-emerald .sq.light{background:linear-gradient(135deg,#eef6ee,#cfe6cf)}
+  .bs-graphite .sq.dark{background:linear-gradient(135deg,#3a3f4a,#262a33)}
+  .bs-graphite .sq.light{background:linear-gradient(135deg,#9aa3b0,#7f8894)}
+  .sq.hint::after{content:'';position:absolute;inset:18%;border-radius:50%;
+                  background:#4cff88;opacity:.55;box-shadow:0 0 12px #4cff88}
+  .sq.hint.cap::after{background:#ff5a4d;box-shadow:0 0 12px #ff5a4d}
+  .sq.last{box-shadow:inset 0 0 0 3px #ffd75e}
+  .sq.sel{box-shadow:inset 0 0 0 3px #7ecbff}
+  /* ===== Шашки ===== */
+  #pieces{position:absolute;inset:12px;pointer-events:none;transform-style:preserve-3d}
+  .piece{position:absolute;width:11%;height:11%;border-radius:50%;font-size:min(5vmin,26px);
+         transform:translateZ(6px);transition:left .28s ease,top .28s ease,transform .4s,opacity .4s}
+  .piece.w{background:radial-gradient(circle at 35% 30%,#fffdf4,#cfc5ae 60%,#8f8672);
+           box-shadow:0 6px 10px #0007,inset 0 -4px 6px #0003,inset 0 3px 5px #fff9}
+  .piece.b{background:radial-gradient(circle at 35% 30%,#6a6a6e,#2e2e33 60%,#101014);
+           box-shadow:0 6px 10px #0009,inset 0 -4px 6px #0004,inset 0 3px 5px #ffffff30}
+  .ps-red .piece.w{background:radial-gradient(circle at 35% 30%,#ffe3dc,#e87a6e 60%,#a03a30)}
+  .ps-red .piece.b{background:radial-gradient(circle at 35% 30%,#9fc5ff,#3a6fb0 60%,#1d3a66)}
+  .ps-red .piece.w::before{border-color:#f0b0a5}
+  .ps-red .piece.b::before{border-color:#5a86c8}
+  .ps-jade .piece.w{background:radial-gradient(circle at 35% 30%,#fdfbe8,#e3dc9e 60%,#a89f5c)}
+  .ps-jade .piece.b{background:radial-gradient(circle at 35% 30%,#8fe0b8,#2f9a63 60%,#145c3a)}
+  .ps-jade .piece.w::before{border-color:#c9c17a}
+  .ps-jade .piece.b::before{border-color:#4cc98f}
+  .ps-indigo .piece.w{background:radial-gradient(circle at 35% 30%,#f0f0ff,#a8a8d8 60%,#5c5c96)}
+  .ps-indigo .piece.b{background:radial-gradient(circle at 35% 30%,#7a7ae0,#3a3a9a 60%,#1c1c52)}
+  .ps-indigo .piece.w::before{border-color:#8f8fc4}
+  .ps-indigo .piece.b::before{border-color:#6a6ae0}
+  .piece::before{content:'';position:absolute;inset:16%;border-radius:50%;border:2px dashed #0002}
+  .piece.w::before{border-color:#a89f8a}
+  .piece.b::before{border-color:#0004}
+  .piece.king::after{content:'♔';position:absolute;inset:0;display:flex;
+                     align-items:center;justify-content:center;color:#f5c542;
+                     text-shadow:0 1px 2px #0008}
+  .piece.dead{filter:grayscale(.8) brightness(.55)}
+  .piece.dying{transform:translateZ(60px) scale(1.6);opacity:0}
+  .piece.noanim{transition:none}
+  /* ===== История ходов ===== */
+  #historyWrap{width:min(92vmin,560px);margin-top:6px;background:#ffffff10;border-radius:10px;
+               padding:8px 12px;font-size:13px}
+  #historyWrap h3{font-size:14px;margin-bottom:6px;color:#ffd75e}
+  #historyList{max-height:120px;overflow-y:auto}
+  .hrow{display:flex;gap:12px;padding:2px 0;border-bottom:1px solid #ffffff08}
+  .hn{color:#88b2aa;min-width:30px}
+  .hw,.hb{min-width:110px}
+  .hempty{color:#8899a6;font-style:italic}
+  /* ===== Модальные окна ===== */
+  #modal,#settings{position:fixed;inset:0;background:#000a;display:none;align-items:center;justify-content:center}
+  #modal.show,#settings.show{display:flex}
+  #modal{z-index:10}
+  #settings{z-index:20}
+  #modal .card,#settings .card{background:#26303e;padding:24px 32px;border-radius:16px;
+        box-shadow:0 20px 50px #000a;max-width:360px;width:92%;max-height:90vh;overflow-y:auto}
+  #modal h2,#settings h2{margin-bottom:8px;text-align:center}
+  #settings .setRow{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:9px 0;font-size:14px}
+  #settings .setRow select{flex:0 0 160px}
+  #settings .btnRow{display:flex;gap:10px;justify-content:center;margin-top:16px}
+  #fsBtn{background:#4a6fa5}
+  #modal button{margin-top:16px}
+  /* ===== PWA: отступы под «чёлку» iPhone и запрет резиновой прокрутки ===== */
+  body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
+  #panel{padding-top:max(12px,env(safe-area-inset-top))}
+  @supports (-webkit-touch-callout:none){body{overscroll-behavior:none}}
+</style>
+</head>
+<body class="bg-space">
+
+<div id="panel">
+  <span class="score"><span id="labelW">Вы съели</span>: <b id="scoreW">0</b></span>
+  <span class="score"><span id="labelB">Бот съел</span>: <b id="scoreB">0</b></span>
+  <span id="msg">Ваш ход</span>
+  <button id="setBtn">⚙ Настройки</button>
+  <button id="newBtn">Новая игра</button>
+  <button id="undoBtn">Отменить ход</button>
+</div>
+
+<div id="scene">
+  <div id="boardWrap">
+    <div id="board"></div>
+    <div id="pieces"></div>
+  </div>
+</div>
+
+<div id="historyWrap">
+  <h3>История ходов</h3>
+  <div id="historyList"></div>
+</div>
+
+<div id="modal">
+  <div class="card">
+    <h2 id="mTitle"></h2>
+    <p id="mText"></p>
+    <button id="againBtn">Играть снова</button>
+  </div>
+</div>
+
+<div id="settings">
+  <div class="card">
+    <h2>Настройки</h2>
+    <div class="setRow"><span>Оппонент</span>
+      <select id="modeSel">
+        <option value="bot">Против бота</option>
+        <option value="human">Против человека</option>
+      </select>
+    </div>
+    <div class="setRow" id="diffRow"><span>Сложность бота</span>
+      <select id="diff">
+        <option value="1">Лёгкий</option>
+        <option value="2" selected>Средний</option>
+        <option value="4">Сложный</option>
+      </select>
+    </div>
+    <div class="setRow"><span>Положение доски</span>
+      <select id="posSel">
+        <option value="3d">Объёмный вид</option>
+        <option value="top">Вид сверху</option>
+        <option value="bot">Со стороны соперника</option>
+      </select>
+    </div>
+    <div class="setRow"><span>Размер доски</span>
+      <select id="sizeSel">
+        <option value="s">Маленькая</option>
+        <option value="m" selected>Средняя</option>
+        <option value="l">Большая</option>
+      </select>
+    </div>
+    <div class="setRow"><span>Стиль доски</span>
+      <select id="boardSel">
+        <option value="wood">Дерево</option>
+        <option value="walnut">Орех</option>
+        <option value="marble">Мрамор</option>
+        <option value="emerald">Изумруд</option>
+        <option value="graphite">Графит</option>
+      </select>
+    </div>
+    <div class="setRow"><span>Стиль шашек</span>
+      <select id="pieceSel">
+        <option value="classic">Классика</option>
+        <option value="red">Красные и синие</option>
+        <option value="jade">Нефрит</option>
+        <option value="indigo">Индиго</option>
+      </select>
+    </div>
+    <div class="setRow"><span>Фон</span>
+      <select id="bgSel">
+        <option value="space">Космос</option>
+        <option value="wood">Дерево</option>
+        <option value="emerald">Изумруд</option>
+        <option value="night">Ночь</option>
+        <option value="sunset">Закат</option>
+      </select>
+    </div>
+    <div class="btnRow">
+      <button id="fsBtn">Полноэкранный режим</button>
+      <button id="closeSetBtn">Готово</button>
+    </div>
+  </div>
+</div>
+
+<script>
+'use strict';
+/* ================= ЛОГИКА ШАШЕК ================= */
+const DIRS=[[-1,-1],[-1,1],[1,-1],[1,1]];
+const inside=(r,c)=>r>=0&&r<8&&c>=0&&c<8;
+const cloneB=bd=>bd.map(row=>row.map(p=>p?{...p}:null));
+const sleep=ms=>new Promise(res=>setTimeout(res,ms));
+const pct=v=>v*12.5+0.75+'%';
+const coord=(r,c)=>'abcdefgh'[c]+(8-r);
+
+let B, turn='w', capturedBy={w:0,b:0}, movesSinceCapture=0, lastMove=null;
+let sel=null, targets=[], mustFrom=null;
+let history=[], moveLog=[], chainSquares=[], chainCaps=0;
+let gameOver=false, animating=false, gameId=0;
+/* настройки */
+let mode='bot', pos='3d', size='m', board='wood', piece='classic', bg='space';
+const pieceEls=new Map();
+let cells=[];
+
+/* Взятия одной шашкой: возвращает список цепочек
+   {from, path:[клетки...], caps:[съеденные...]}
+   «Турецкий удар»: съеденные в цепочке шашки остаются на доске
+   (пометка .dead) и не могут быть перепрыгнуты повторно. */
+function pieceCaptures(bd,sr,sc){
+  const col=bd[sr][sc].c, res=[];
+  function rec(bd,r,c,k,path,caps,dead){
+    let found=false;
+    for(const [dr,dc] of DIRS){
+      if(k){ // дамка: скользит по диагонали
+        let rr=r+dr,cc=c+dc;
+        while(inside(rr,cc)&&!bd[rr][cc]){rr+=dr;cc+=dc;}
+        if(!inside(rr,cc)||!bd[rr][cc])continue;
+        if(bd[rr][cc].c===col||bd[rr][cc].dead||dead.has(rr+','+cc))continue;
+        const er=rr,ec=cc; let lr=er+dr,lc=ec+dc;
+        while(inside(lr,lc)&&!bd[lr][lc]){ // любая клетка за съеденной
+          found=true;
+          const nd=new Set(dead); nd.add(er+','+ec);
+          rec(bd,lr,lc,k,[...path,{r:lr,c:lc}],[...caps,{r:er,c:ec}],nd);
+          lr+=dr;lc+=dc;
+        }
+      } else { // простая: один шаг через шашку (вперёд и назад)
+        const er=r+dr,ec=c+dc,lr=r+2*dr,lc=c+2*dc;
+        if(inside(lr,lc)&&bd[er][ec]&&!bd[er][ec].dead&&!dead.has(er+','+ec)
+           &&bd[er][ec].c!==col&&!bd[lr][lc]){
+          found=true;
+          const nd=new Set(dead); nd.add(er+','+ec);
+          const nk=col==='w'?lr===0:lr===7; // превращение прямо посреди боя
+          rec(bd,lr,lc,nk,[...path,{r:lr,c:lc}],[...caps,{r:er,c:ec}],nd);
+        }
+      }
+    }
+    if(!found&&caps.length) res.push({from:{r:sr,c:sc},path,caps});
+  }
+  rec(bd,sr,sc,bd[sr][sc].k,[{r:sr,c:sc}],[],new Set());
+  return res;
+}
+
+/* Тихие ходы (без взятия) */
+function pieceMoves(bd,r,c){
+  const p=bd[r][c], res=[];
+  if(p.k){
+    for(const [dr,dc] of DIRS){
+      let rr=r+dr,cc=c+dc;
+      while(inside(rr,cc)&&!bd[rr][cc]){res.push({r:rr,c:cc});rr+=dr;cc+=dc;}
+    }
+  } else {
+    const dr=p.c==='w'?-1:1;
+    for(const dc of [-1,1]){
+      const rr=r+dr,cc=c+dc;
+      if(inside(rr,cc)&&!bd[rr][cc]) res.push({r:rr,c:cc});
+    }
+  }
+  return res;
+}
+
+/* Все ходы стороны: сначала ищем взятия — они обязательны */
+function allMoves(bd,color){
+  const caps=[];
+  for(let r=0;r<8;r++)for(let c=0;c<8;c++){
+    const p=bd[r][c];
+    if(p&&p.c===color) caps.push(...pieceCaptures(bd,r,c));
+  }
+  if(caps.length) return caps;
+  const quiets=[];
+  for(let r=0;r<8;r++)for(let c=0;c<8;c++){
+    const p=bd[r][c];
+    if(p&&p.c===color)
+      for(const t of pieceMoves(bd,r,c))
+        quiets.push({from:{r,c},path:[{r,c},t],caps:[]});
+  }
+  return quiets;
+}
+
+/* Применить цепочку целиком (для бота и симуляций) */
+function applyChain(bd,mv){
+  const nb=cloneB(bd);
+  const p={...nb[mv.from.r][mv.from.c]};
+  nb[mv.from.r][mv.from.c]=null;
+  for(const c of mv.caps) nb[c.r][c.c]=null;
+  const last=mv.path[mv.path.length-1];
+  const promo=p.c==='w'?0:7;
+  if(!p.k && mv.path.some(cell=>cell.r===promo)) p.k=true;
+  nb[last.r][last.c]=p;
+  return nb;
+}
+
+/* =============== ИИ: минимакс + альфа-бета =============== */
+function evaluate(bd){
+  let s=0;
+  for(let r=0;r<8;r++)for(let c=0;c<8;c++){
+    const p=bd[r][c]; if(!p)continue;
+    let v=p.k?320:100;
+    if(!p.k) v+=(p.c==='b'?r:7-r)*6;
+    if(r>=2&&r<=5&&c>=2&&c<=5) v+=12;
+    s+=(p.c==='b'?v:-v);
+  }
+  return s;
+}
+function minimax(bd,color,depth,alpha,beta){
+  const moves=allMoves(bd,color);
+  if(!moves.length) return color==='b'?-(10000+depth):(10000+depth);
+  if(depth<=0) return evaluate(bd);
+  if(color==='b'){
+    let best=-Infinity;
+    for(const mv of moves){
+      const v=minimax(applyChain(bd,mv),'w',depth-1,alpha,beta);
+      best=Math.max(best,v); alpha=Math.max(alpha,v);
+      if(beta<=alpha)break;
+    }
+    return best;
+  } else {
+    let best=Infinity;
+    for(const mv of moves){
+      const v=minimax(applyChain(bd,mv),'b',depth-1,alpha,beta);
+      best=Math.min(best,v); beta=Math.min(beta,v);
+      if(beta<=alpha)break;
+    }
+    return best;
+  }
+}
+
+/* ================= ИНТЕРФЕЙС ================= */
+const boardEl=document.getElementById('board'),
+      piecesEl=document.getElementById('pieces'),
+      wrap=document.getElementById('boardWrap'),
+      scene=document.getElementById('scene'),
+      msgEl=document.getElementById('msg'),
+      modal=document.getElementById('modal'),
+      settingsEl=document.getElementById('settings');
+
+function buildBoard(){
+  boardEl.innerHTML=''; cells=[];
+  for(let r=0;r<8;r++)for(let c=0;c<8;c++){
+    const d=document.createElement('div');
+    d.className='sq '+((r+c)%2?'dark':'light');
+    d.dataset.r=r; d.dataset.c=c;
+    boardEl.appendChild(d); cells.push(d);
+  }
+}
+const cellEl=(r,c)=>cells[r*8+c];
+
+function render(){
+  const seen=new Set();
+  for(let r=0;r<8;r++)for(let c=0;c<8;c++){
+    const p=B[r][c]; if(!p)continue;
+    seen.add(p.id);
+    let el=pieceEls.get(p.id);
+    if(!el){
+      el=document.createElement('div');
+      el.className='piece '+p.c+(p.k?' king':'')+' noanim';
+      el.style.left=pct(c); el.style.top=pct(r);
+      piecesEl.appendChild(el); pieceEls.set(p.id,el);
+      requestAnimationFrame(()=>requestAnimationFrame(()=>el.classList.remove('noanim')));
+    } else {
+      if(el.dataset.dying){delete el.dataset.dying; el.classList.remove('dying');}
+      el.classList.toggle('king',!!p.k);   // корона и снимается при отмене
+      el.classList.toggle('dead',!!p.dead); // «турецкий удар»: притушенная
+      el.style.left=pct(c); el.style.top=pct(r);
+    }
+  }
+  for(const [id,el] of pieceEls){
+    if(!seen.has(id)&&!el.dataset.dying){
+      el.dataset.dying='1'; el.classList.add('dying');
+      setTimeout(()=>{el.remove();pieceEls.delete(id);},500);
+    }
+  }
+  cells.forEach(sq=>sq.classList.remove('hint','cap','sel','last'));
+  if(lastMove){
+    cellEl(lastMove.from.r,lastMove.from.c).classList.add('last');
+    cellEl(lastMove.to.r,lastMove.to.c).classList.add('last');
+  }
+  if(sel) cellEl(sel.r,sel.c).classList.add('sel');
+  targets.forEach(t=>{
+    const sq=cellEl(t.r,t.c);
+    sq.classList.add('hint'); if(t.cap) sq.classList.add('cap');
+  });
+  updatePanel();
+}
+
+let flashTimer=null;
+function updatePanel(){
+  document.getElementById('scoreW').textContent=capturedBy.w;
+  document.getElementById('scoreB').textContent=capturedBy.b;
+  if(gameOver)return;
+  if(mode==='bot') msgEl.textContent = turn==='w'?'Ваш ход':'Ход бота…';
+  else msgEl.textContent = turn==='w'?'Ход белых':'Ход чёрных';
+}
+function updateLabels(){
+  document.getElementById('labelW').textContent = mode==='bot'?'Вы съели':'Белые съели';
+  document.getElementById('labelB').textContent = mode==='bot'?'Бот съел':'Чёрные съели';
+  document.getElementById('diffRow').style.display = mode==='bot'?'flex':'none';
+}
+function flash(t){
+  msgEl.textContent=t; clearTimeout(flashTimer);
+  flashTimer=setTimeout(updatePanel,1600);
+}
+
+/* =============== Ходы игрока (пошаговые) =============== */
+function globalCapturesExist(color){
+  for(let r=0;r<8;r++)for(let c=0;c<8;c++){
+    const p=B[r][c];
+    if(p&&p.c===color&&pieceCaptures(B,r,c).length) return true;
+  }
+  return false;
+}
+function targetsFor(r,c){
+  if(mustFrom&&!(r===mustFrom.r&&c===mustFrom.c)) return []; // в цепочке ходит только бьющая шашка
+  const chs=pieceCaptures(B,r,c);
+  if(chs.length) return chs.map(ch=>({r:ch.path[1].r,c:ch.path[1].c,cap:ch.caps[0]}));
+  if(mustFrom||globalCapturesExist(turn)) return [];
+  return pieceMoves(B,r,c).map(t=>({r:t.r,c:t.c,cap:null}));
+}
+function snap(){
+  return {B:cloneB(B),turn,capturedBy:{...capturedBy},movesSinceCapture,
+          lastMove:lastMove?{...lastMove,from:{...lastMove.from},to:{...lastMove.to}}:null,
+          log:moveLog.slice(),begin:false};
+}
+function doStep(from,to,cap){
+  const s=snap(); s.begin=(chainSquares.length===0); history.push(s); // первый шаг = начало хода
+  const p=B[from.r][from.c];
+  B[from.r][from.c]=null;
+  B[to.r][to.c]=p;
+  if(cap){
+    const cp=B[cap.r][cap.c];
+    if(cp){cp.dead=true;} // остаётся на доске до конца хода
+    capturedBy[p.c]++; movesSinceCapture=0;
+  } else movesSinceCapture++;
+  if(!chainSquares.length) chainSquares.push({r:from.r,c:from.c});
+  chainSquares.push({r:to.r,c:to.c});
+  if(!p.k && (p.c==='w'?to.r===0:to.r===7)) p.k=true;
+  lastMove={from:{...from},to:{...to}};
+  render(); save();
+}
+function finishMoveLog(){
+  if(!chainSquares.length)return;
+  const sep=chainCaps?':':'–';
+  moveLog.push(chainSquares.map(s=>coord(s.r,s.c)).join(sep));
+  renderHistory();
+}
+function clearDead(){
+  for(let r=0;r<8;r++)for(let c=0;c<8;c++){
+    const p=B[r][c];
+    if(p&&p.dead){
+      B[r][c]=null;
+      const el=pieceEls.get(p.id);
+      if(el){
+        el.classList.add('dying'); el.dataset.dying='1';
+        setTimeout(()=>{el.remove();pieceEls.delete(p.id);},500);
+      }
+    }
+  }
+}
+function onCell(r,c){
+  if(gameOver||animating)return;
+  if(sel&&targets.some(t=>t.r===r&&t.c===c)){playerStep(sel,{r,c});return;}
+  const p=B[r][c];
+  if(p&&p.c===turn){
+    if(sel&&sel.r===r&&sel.c===c){ sel=null; targets=[]; }
+    else {
+      const tg=targetsFor(r,c);
+      if(!tg.length){
+        if(globalCapturesExist(turn)) flash('Есть обязательное взятие другой шашкой!');
+        else {sel=null;targets=[];}
+      } else { sel={r,c}; targets=tg; }
+    }
+  } else { sel=null; targets=[]; }
+  render();
+}
+function playerStep(from,to){
+  const t=targets.find(t=>t.r===to.r&&t.c===to.c);
+  doStep(from,to,t.cap);
+  sel=null; targets=[]; mustFrom=null;
+  if(t.cap){
+    chainCaps++;
+    const cont=pieceCaptures(B,to.r,to.c);
+    if(cont.length){ // бой нужно продолжить той же шашкой
+      mustFrom={r:to.r,c:to.c}; sel=mustFrom;
+      targets=cont.map(ch=>({r:ch.path[1].r,c:ch.path[1].c,cap:ch.caps[0]}));
+      flash('Взятие продолжается!'); render(); save(); return;
+    }
+  }
+  endTurn();
+}
+function endTurn(){
+  finishMoveLog();
+  clearDead();
+  mustFrom=null; sel=null; targets=[];
+  chainSquares=[]; chainCaps=0;
+  turn = turn==='w'?'b':'w';
+  render(); save();
+  if(checkEnd())return;
+  if(mode==='bot'&&turn==='b'){
+    const gid=gameId;
+    setTimeout(()=>{if(gid===gameId)botMove();},600);
+  }
+}
+
+/* =============== Ход бота с анимацией =============== */
+async function botMove(){
+  if(mode!=='bot'||turn!=='b'||gameOver)return;
+  animating=true; msgEl.textContent='Ход бота…';
+  history.push(snap());
+  await sleep(500);
+  if(mode!=='bot'||turn!=='b'||gameOver){animating=false;return;}
+  const chains=allMoves(B,'b');
+  if(!chains.length){animating=false;endGame('w');return;}
+  const d=+document.getElementById('diff').value;
+  let best;
+  if(d<=1){
+    best=chains[Math.floor(Math.random()*chains.length)];
+  } else {
+    let bestV=-Infinity, pool=[];
+    for(const ch of chains){
+      const v=minimax(applyChain(B,ch),'w',d-1,-Infinity,Infinity);
+      if(v>bestV+1e-9){bestV=v;pool=[ch];}
+      else if(Math.abs(v-bestV)<1e-9) pool.push(ch);
+    }
+    best=pool[Math.floor(Math.random()*pool.length)];
+  }
+  const pid=B[best.from.r][best.from.c].id;
+  const capIds=best.caps.map(cp=>B[cp.r][cp.c].id);
+  for(let i=1;i<best.path.length;i++){
+    const el=pieceEls.get(pid);
+    if(el){el.style.left=pct(best.path[i].c); el.style.top=pct(best.path[i].r);}
+    if(i-1<capIds.length){
+      const cel=pieceEls.get(capIds[i-1]);
+      if(cel){
+        cel.classList.add('dying'); cel.dataset.dying='1';
+        setTimeout(()=>{cel.remove();pieceEls.delete(capIds[i-1]);},500);
+      }
+    }
+    await sleep(330);
+  }
+  B=applyChain(B,best);
+  capturedBy.b+=best.caps.length;
+  movesSinceCapture=best.caps.length?0:movesSinceCapture+1;
+  lastMove={from:{...best.from},to:{...best.path[best.path.length-1]}};
+  moveLog.push(best.path.map(s=>coord(s.r,s.c)).join(best.caps.length?':':'–'));
+  renderHistory();
+  turn='w'; animating=false; render(); save();
+  if(checkEnd())return;
+}
+
+/* =============== Конец партии, отмена, сохранение =============== */
+function checkEnd(){
+  if(movesSinceCapture>=60){endGame(null);return true;}
+  if(!allMoves(B,turn).length){endGame(turn==='w'?'b':'w');return true;}
+  return false;
+}
+function endGame(res){
+  gameOver=true; animating=false; render(); save();
+  const tW=mode==='bot'?'Вы победили!':'Белые победили!';
+  const tB=mode==='bot'?'Бот победил':'Чёрные победили!';
+  document.getElementById('mTitle').textContent = res==='w'?tW:res==='b'?tB:'Ничья';
+  document.getElementById('mText').textContent =
+    res===null?'Мирная партия.':(mode==='bot'
+      ?(res==='w'?'Отличная партия!':'Попробуйте ещё раз — он не так непобедим.')
+      :res==='w'?'Победа белых!':'Победа чёрных!');
+  msgEl.textContent = res===null?'Ничья':(res==='w'?tW:tB);
+  modal.classList.add('show');
+}
+function undo(){
+  if(animating||gameOver||!history.length)return;
+  if(mode==='bot'&&turn!=='w')return;
+  while(history.length){
+    const s=history.pop();
+    if(s.turn===turn&&s.begin){ // откат к началу последнего хода текущей стороны
+      B=s.B; turn=s.turn; capturedBy=s.capturedBy;
+      movesSinceCapture=s.movesSinceCapture; lastMove=s.lastMove;
+      moveLog=s.log.slice(); renderHistory();
+      sel=null;targets=[];mustFrom=null;chainSquares=[];chainCaps=0;
+      break;
+    }
+  }
+  render(); save();
+}
+function save(){
+  try{localStorage.setItem('checkers3d',
+    JSON.stringify({B,turn,capturedBy,movesSinceCapture,lastMove,gameOver,moveLog}));}catch(e){}
+}
+function load(){
+  try{
+    const s=JSON.parse(localStorage.getItem('checkers3d'));
+    if(s&&s.B&&s.B.length===8){
+      B=s.B;turn=s.turn;capturedBy=s.capturedBy;movesSinceCapture=s.movesSinceCapture;
+      lastMove=s.lastMove||null;gameOver=!!s.gameOver;moveLog=s.moveLog||[];
+      return true;
+    }
+  }catch(e){}
+  return false;
+}
+function newGame(){
+  gameId++;
+  B=Array.from({length:8},()=>Array(8).fill(null));
+  let id=1;
+  for(let r=0;r<3;r++)for(let c=0;c<8;c++)
+    if((r+c)%2===1) B[r][c]={c:'b',k:false,id:id++};
+  for(let r=5;r<8;r++)for(let c=0;c<8;c++)
+    if((r+c)%2===1) B[r][c]={c:'w',k:false,id:id++};
+  turn='w';capturedBy={w:0,b:0};movesSinceCapture=0;
+  history=[];moveLog=[];chainSquares=[];chainCaps=0;
+  gameOver=false;sel=null;targets=[];mustFrom=null;lastMove=null;
+  pieceEls.forEach(el=>el.remove()); pieceEls.clear();
+  modal.classList.remove('show');
+  renderHistory(); render(); save();
+}
+
+/* =============== История ходов =============== */
+function renderHistory(){
+  const el=document.getElementById('historyList');
+  let html='';
+  for(let i=0;i<moveLog.length;i+=2){
+    const n=i/2+1;
+    html+=`<div class="hrow"><span class="hn">${n}.</span>`+
+          `<span class="hw">${moveLog[i]||''}</span>`+
+          `<span class="hb">${moveLog[i+1]||''}</span></div>`;
+  }
+  el.innerHTML = html||'<div class="hempty">Ходов пока нет</div>';
+  el.scrollTop=el.scrollHeight;
+}
+
+/* =============== Настройки =============== */
+const POSES={'3d':[55,0],'top':[10,0],'bot':[55,180]};
+const SIZES={s:'min(72vmin,420px)',m:'min(92vmin,560px)',l:'min(100vmin,680px)'};
+function applyPos(anim){
+  const [x,z]=POSES[pos]||POSES['3d'];
+  if(anim){
+    wrap.style.transition='transform .6s';
+    setTimeout(()=>wrap.style.transition='',700);
+  }
+  rotX=x; rotZ=z; applyRot();
+}
+function applySize(){
+  const v=SIZES[size]||SIZES.m;
+  scene.style.width=v; scene.style.height=v;
+}
+function applyLook(){
+  wrap.className='bs-'+board;
+  piecesEl.className='ps-'+piece;
+  document.body.className='bg-'+bg;
+}
+function saveSettings(){
+  try{localStorage.setItem('checkers3dSet',
+    JSON.stringify({mode,diff:document.getElementById('diff').value,pos,size,board,piece,bg}));}catch(e){}
+}
+function loadSettings(){
+  try{
+    const s=JSON.parse(localStorage.getItem('checkers3dSet'));
+    if(s){
+      if(s.mode==='bot'||s.mode==='human')mode=s.mode;
+      if(s.diff)document.getElementById('diff').value=s.diff;
+      if(POSES[s.pos])pos=s.pos;
+      if(SIZES[s.size])size=s.size;
+      if(s.board)board=s.board;
+      if(s.piece)piece=s.piece;
+      if(s.bg)bg=s.bg;
+    }
+  }catch(e){}
+}
+document.getElementById('setBtn').onclick=()=>settingsEl.classList.add('show');
+document.getElementById('closeSetBtn').onclick=()=>settingsEl.classList.remove('show');
+document.getElementById('fsBtn').onclick=()=>{
+  try{
+    if(document.fullscreenElement)document.exitFullscreen();
+    else document.documentElement.requestFullscreen();
+  }catch(e){}
+};
+document.getElementById('modeSel').addEventListener('change',e=>{
+  mode=e.target.value;
+  updateLabels(); saveSettings();
+  if(mode==='bot'&&turn==='b'&&!gameOver&&!animating){
+    const gid=gameId;
+    setTimeout(()=>{if(gid===gameId)botMove();},800);
+  }
+  updatePanel();
+});
+
+/* =============== Вращение доски мышью/пальцем =============== */
+let rotX=55,rotZ=0,dragging=false,lx=0,ly=0,dragDist=0;
+function applyRot(){wrap.style.transform=`rotateX(${rotX}deg) rotateZ(${rotZ}deg)`;}
+scene.addEventListener('pointerdown',e=>{dragging=true;lx=e.clientX;ly=e.clientY;dragDist=0;});
+window.addEventListener('pointermove',e=>{
+  if(!dragging)return;
+  const dx=e.clientX-lx,dy=e.clientY-ly;
+  const dist=Math.abs(dx)+Math.abs(dy);
+  if(dist>dragDist) dragDist=dist;
+  if(dragDist<6)return; // единый порог: сдвиг — вращение, лёгкий сдвиг — клик
+  lx=e.clientX;ly=e.clientY;
+  rotZ-=dx*0.35;
+  rotX=Math.min(72,Math.max(28,rotX-dy*0.35));
+  applyPosFree();
+});
+function applyPosFree(){wrap.style.transform=`rotateX(${rotX}deg) rotateZ(${rotZ}deg)`;}
+window.addEventListener('pointerup',()=>dragging=false);
+window.addEventListener('pointercancel',()=>dragging=false);
+
+/* =============== События и запуск =============== */
+boardEl.addEventListener('click',e=>{
+  if(dragDist>6){dragDist=0;return;} // это было вращение, а не клик
+  const sq=e.target.closest('.sq'); if(!sq)return;
+  onCell(+sq.dataset.r,+sq.dataset.c);
+});
+document.getElementById('newBtn').onclick=newGame;
+document.getElementById('undoBtn').onclick=undo;
+document.getElementById('againBtn').onclick=newGame;
+
+document.getElementById('posSel').addEventListener('change',e=>{pos=e.target.value;applyPos(true);saveSettings();});
+document.getElementById('sizeSel').addEventListener('change',e=>{size=e.target.value;applySize();saveSettings();});
+document.getElementById('boardSel').addEventListener('change',e=>{board=e.target.value;applyLook();saveSettings();});
+document.getElementById('pieceSel').addEventListener('change',e=>{piece=e.target.value;applyLook();saveSettings();});
+document.getElementById('bgSel').addEventListener('change',e=>{bg=e.target.value;applyLook();saveSettings();});
+document.getElementById('diff').addEventListener('change',saveSettings);
+
+loadSettings();
+document.getElementById('modeSel').value=mode;
+document.getElementById('posSel').value=pos;
+document.getElementById('sizeSel').value=size;
+document.getElementById('boardSel').value=board;
+document.getElementById('pieceSel').value=piece;
+document.getElementById('bgSel').value=bg;
+applyLook(); applySize(); applyPos(false);
+buildBoard();
+updateLabels();
+if(load()){
+  render(); renderHistory();
+  if(gameOver){msgEl.textContent='Партия завершена — начните новую игру';}
+  else if(mode==='bot'&&turn==='b'){
+    const gid=gameId;
+    setTimeout(()=>{if(gid===gameId)botMove();},800); // бот продолжает после перезагрузки
+  }
+} else newGame();
+</script>
+<!-- ===== PWA: регистрация сервис-воркера (при открытии с диска тихо пропускается) ===== -->
+<script>
+if('serviceWorker' in navigator && location.protocol.startsWith('http')){
+  addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+}
+</script>
+</body>
+</html>
